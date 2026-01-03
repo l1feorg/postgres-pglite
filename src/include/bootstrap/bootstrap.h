@@ -33,7 +33,11 @@ extern PGDLLIMPORT Form_pg_attribute attrtypes[MAXATTR];
 extern PGDLLIMPORT int numattr;
 
 
+#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
 pg_noreturn extern void BootstrapModeMain(int argc, char *argv[], bool check_only);
+#else
+extern int BootstrapModeMain(int argc, char *argv[], bool check_only);
+#endif
 
 extern void closerel(char *relname);
 extern void boot_openrel(char *relname);
