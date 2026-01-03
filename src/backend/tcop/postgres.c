@@ -104,6 +104,11 @@ int			client_connection_check_interval = 0;
 /* flags for non-system relation kinds to restrict use */
 int			restrict_nonsystem_relation_kind;
 
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+/* WASM/PGLite: quote_all_identifiers is used for portable SQL output */
+bool quote_all_identifiers = false;
+#endif
+
 /* ----------------
  *		private typedefs etc
  * ----------------
@@ -4042,6 +4047,7 @@ process_postgres_switches(int argc, char *argv[], GucContext ctx,
 }
 
 
+#if !defined(PGL_MAIN)
 /*
  * PostgresSingleUserMain
  *     Entry point for single user mode. argc/argv are the command line
@@ -4050,6 +4056,9 @@ process_postgres_switches(int argc, char *argv[], GucContext ctx,
  * Performs single user specific setup then calls PostgresMain() to actually
  * process queries. Single user mode specific setup should go here, rather
  * than PostgresMain() or InitPostgres() when reasonably possible.
+ *
+ * Note: For PGLite/WASM builds, this function is replaced by custom entry
+ * points in pglite-wasm/pg_main.c that provide async-friendly variants.
  */
 void
 PostgresSingleUserMain(int argc, char *argv[],
@@ -5020,6 +5029,7 @@ PostgresMain(const char *dbname, const char *username)
 		}
 	}							/* end of input-reading loop */
 }
+#endif							/* !PGL_MAIN */
 
 /*
  * Throw an error if we're a WAL sender process.
