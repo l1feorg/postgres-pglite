@@ -19,11 +19,23 @@
 #include "storage/aio_internal.h"
 #include "storage/aio_subsys.h"
 #include "storage/bufmgr.h"
+#ifndef IOMETHOD_WASM_SYNC_ONLY
 #include "storage/io_worker.h"
+#endif
 #include "storage/ipc.h"
 #include "storage/proc.h"
 #include "storage/shmem.h"
 #include "utils/guc.h"
+
+/*
+ * WASM builds can only use synchronous I/O mode.
+ * Validate this constraint at compile time and runtime.
+ */
+#ifdef IOMETHOD_WASM_SYNC_ONLY
+#if DEFAULT_IO_METHOD != IOMETHOD_SYNC
+#error "WASM builds must use IOMETHOD_SYNC"
+#endif
+#endif
 
 
 
@@ -220,8 +232,19 @@ pgaio_init_backend(void)
 	/* shouldn't be initialized twice */
 	Assert(!pgaio_my_backend);
 
+#ifdef IOMETHOD_WASM_SYNC_ONLY
+	/*
+	 * In WASM builds, validate that we're using sync mode at runtime.
+	 * This catches any configuration overrides that shouldn't happen.
+	 */
+	if (io_method != IOMETHOD_SYNC)
+		ereport(FATAL,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("only io_method=sync is supported in WASM builds")));
+#else
 	if (MyBackendType == B_IO_WORKER)
 		return;
+#endif
 
 	if (MyProc == NULL || MyProcNumber >= AioProcs())
 		elog(ERROR, "aio requires a normal PGPROC");

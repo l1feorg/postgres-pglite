@@ -27,19 +27,36 @@
 #define IOMETHOD_IO_URING_ENABLED
 #endif
 
+/*
+ * WASM/Emscripten builds can only use synchronous I/O - no worker processes
+ * or io_uring support is available in single-threaded WASM environment.
+ */
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+#define IOMETHOD_WASM_SYNC_ONLY
+#endif
+
 
 /* Enum for io_method GUC. */
 typedef enum IoMethod
 {
 	IOMETHOD_SYNC = 0,
+#ifndef IOMETHOD_WASM_SYNC_ONLY
 	IOMETHOD_WORKER,
+#endif
 #ifdef IOMETHOD_IO_URING_ENABLED
 	IOMETHOD_IO_URING,
 #endif
 }			IoMethod;
 
-/* We'll default to worker based execution. */
+/*
+ * WASM builds must use sync mode - no background processes available.
+ * Native builds default to worker based execution.
+ */
+#ifdef IOMETHOD_WASM_SYNC_ONLY
+#define DEFAULT_IO_METHOD IOMETHOD_SYNC
+#else
 #define DEFAULT_IO_METHOD IOMETHOD_WORKER
+#endif
 
 
 /*
