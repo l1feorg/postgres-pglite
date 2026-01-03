@@ -399,7 +399,12 @@ InitProcess(void)
 		elog(PANIC, "proc header uninitialized");
 
 	if (MyProc != NULL)
+#if defined(__wasi__) || defined(__EMSCRIPTEN__)
+		/* WASM: Downgrade to WARNING since we can reinitialize in single session */
+		elog(WARNING, "you already exist");
+#else
 		elog(ERROR, "you already exist");
+#endif
 
 	/*
 	 * Before we start accessing the shared memory in a serious way, mark
