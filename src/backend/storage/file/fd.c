@@ -521,6 +521,13 @@ pg_file_exists(const char *name)
 void
 pg_flush_data(int fd, off_t offset, off_t nbytes)
 {
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+	/*
+	 * WASM doesn't support sync_file_range(), use simple fsync() instead.
+	 */
+	(void) fsync(fd);
+	return;
+#else
 	/*
 	 * Right now file flushing is primarily used to avoid making later
 	 * fsync()/fdatasync() calls have less impact. Thus don't trigger flushes
@@ -691,6 +698,7 @@ retry:
 		return;
 	}
 #endif
+#endif	/* !WASM */
 }
 
 /*
@@ -2731,6 +2739,7 @@ OpenTransientFilePerm(const char *fileName, int fileFlags, mode_t fileMode)
 	return -1;					/* failure */
 }
 
+#if !defined(__EMSCRIPTEN__) && !defined(__wasi__)
 /*
  * Routines that want to initiate a pipe stream should use OpenPipeStream
  * rather than plain popen().  This lets fd.c deal with freeing FDs if
@@ -3069,6 +3078,7 @@ ClosePipeStream(FILE *file)
 
 	return pclose(file);
 }
+#endif	/* !WASM - no pipe stream support */
 
 /*
  * closeAllVfds

@@ -451,6 +451,10 @@ WaitForProcSignalBarrier(uint64 generation)
 						(errmsg("still waiting for backend with PID %d to accept ProcSignalBarrier",
 								(int) pg_atomic_read_u32(&slot->pss_pid))));
 			oldval = pg_atomic_read_u64(&slot->pss_barrierGeneration);
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+			/* WASM is single-threaded, no point waiting for other backends */
+			break;
+#endif
 		}
 		ConditionVariableCancelSleep();
 	}
