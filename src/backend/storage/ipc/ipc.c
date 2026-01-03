@@ -103,6 +103,48 @@ static int	on_proc_exit_index,
 void
 proc_exit(int code)
 {
+#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+	/*
+	 * WASM fake shutdown: exit code 66 signals a controlled shutdown
+	 * where we clean up state but don't actually exit (since WASM
+	 * doesn't support process exit in the traditional sense).
+	 */
+	if (code == 66)
+	{
+		fprintf(stderr, "# pglite: fake shutdown (code 66)\n");
+		proc_exit_inprogress = true;
+		InterruptPending = false;
+		ProcDiePending = false;
+		QueryCancelPending = false;
+		InterruptHoldoffCount = 1;
+		CritSectionCount = 0;
+
+		error_context_stack = NULL;
+		debug_query_string = NULL;
+
+		/* Run limited cleanup - only specific before_shmem_exit callbacks */
+		shmem_exit_inprogress = true;
+		int save_before_shmem_exit_index = before_shmem_exit_index;
+		while (--before_shmem_exit_index >= 0)
+		{
+			/* Only run specific cleanup callbacks (index 4 is typically dsm) */
+			if (before_shmem_exit_index != 4)
+				continue;
+			before_shmem_exit_list[before_shmem_exit_index].function(code,
+				before_shmem_exit_list[before_shmem_exit_index].arg);
+		}
+		before_shmem_exit_index = save_before_shmem_exit_index;
+		shmem_exit_inprogress = false;
+		return;
+	}
+	else
+	{
+		proc_exit_inprogress = true;
+		fprintf(stderr, "# pglite: proc_exit(%d) - non-fatal exit ignored\n", code);
+		return;
+	}
+#endif
+
 	/* not safe if forked by system(), etc. */
 	if (MyProcPid != (int) getpid())
 		elog(PANIC, "proc_exit() called in child process");
@@ -364,6 +406,15 @@ before_shmem_exit(pg_on_exit_callback function, Datum arg)
 void
 on_shmem_exit(pg_on_exit_callback function, Datum arg)
 {
+#if defined(__wasi__) || defined(__EMSCRIPTEN__)
+	/*
+	 * In WASM, after initial setup, prevent re-registration of exit
+	 * callbacks since we handle cleanup differently.
+	 */
+	if (atexit_callback_setup)
+		return;
+#endif
+
 	if (on_shmem_exit_index >= MAX_ON_EXITS)
 		ereport(FATAL,
 				(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
